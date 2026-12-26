@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jesk</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+body{margin:0;font:16px system-ui,sans-serif;background:#f2f4f5;color:#132530}
+header{background:#132530;color:#ffc21a;padding:12px 16px;font-size:1.6rem;font-weight:800}
+nav{display:flex;gap:8px;padding:8px 12px}
+#map{height:42vh}
+main{background:#fff;border-radius:16px 16px 0 0;padding:12px 16px 24px;max-width:500px;margin:auto}
+input,button,#nav{display:block;width:100%;box-sizing:border-box;font:inherit;padding:14px;margin-top:8px;border-radius:12px;border:1px solid #bcc7cc}
+button,#nav{background:#ffc21a;border:0;font-weight:700;color:#132530;text-align:center;text-decoration:none}
+.alt,nav button{background:#e4e9ec}
+nav button{margin:0}nav button.on{background:#ffc21a}
+[hidden]{display:none!important}
+</style></head><body>
+<header>Jesk</header>
+<nav><button id="rY">Yolcuyum</button><button id="rS">Şoförüm</button></nav>
+<div id="map"></div>
+<main>
+<p id="info" aria-live="polite"></p>
+<div id="auth"><input id="email" type="email" placeholder="E-posta"><input id="pass" type="password" placeholder="Şifre (en az 6 karakter)">
+<button id="login">Giriş yap</button><button id="signup" class="alt">Üye ol</button></div>
+<div id="app" hidden>
+<div id="reg" hidden><input id="name" placeholder="Ad soyad"><input id="plate" placeholder="Ticari taksi plakası"><button id="apply">Şoför başvurusu gönder</button></div>
+<button id="main" hidden></button>
+<a id="nav" target="_blank" hidden>Yol tarifi aç</a>
+<div id="dest" hidden><input id="to" placeholder="Nereye? (isteğe bağlı)"><button id="setto" class="alt">Adresi şoföre ilet</button></div>
+<button id="cancel" class="alt" hidden>İptal et</button>
+<button id="out" class="alt">Çıkış yap</button>
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://wgzcqpskhicbfeikvigy.supabase.co','sb_publishable_MYc6Ixj7LPLRYQ_R0vHbRA_5pOfdEMO');
+const $=i=>document.getElementById(i);
+const map=L.map('map').setView([41.0422,29.0083],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+let user=null,driverMode=false,driver=null,ride=null,lastId=null,online=false,me=null,pick=null,note='',busy=false,centered=false,ac=null,beeped=null;
+try{driverMode=localStorage.getItem('rol')==='s'}catch(e){}
+const marks={};
+function mark(k,p,color){
+ if(!p){if(marks[k]){marks[k].remove();delete marks[k]}return}
+ if(!marks[k])marks[k]=L.circleMarker(p,{radius:10,color:'#132530',fillColor:color,fillOpacity:1}).addTo(map);
+ marks[k].setLatLng(p)}
+const tr=m=>[['Invalid login','E-posta veya şifre hatalı.'],['already registered','Bu e-posta zaten kayıtlı.'],['at least 6','Şifre en az 6 karakter olmalı.'],['Musait taksi','Şu an müsait taksi yok.'],['Zaten acik','Zaten açık bir çağrınız var.'],['duplicate key','Bu plaka veya başvuru zaten kayıtlı.'],['fetch','İnternet bağlantısını kontrol edin.']].find(x=>m.includes(x[0]))?.[1]||'Hata: '+m;
+function beep(){
+ if(!ac)return;const o=ac.createOscillator();o.frequency.value=880;o.connect(ac.destination);o.start();o.stop(ac.currentTime+.6)}
+document.addEventListener('click',()=>{const A=window.AudioContext||window.webkitAudioContext;if(A){ac=ac||new A();ac.resume()}});
+if(navigator.geolocation)navigator.geolocation.watchPosition(g=>{
+ me=[g.coords.latitude,g.coords.longitude];
+ if(!centered){map.setView(me,15);centered=true}draw()},
+ ()=>{note='Konum alınamadı. Konum iznini açın.';draw()},{enableHighAccuracy:true});
+map.on('click',e=>{if(!driverMode&&!ride){pick=[e.latlng.lat,e.latlng.lng];draw()}});
+async function call(fn,args){
+ const {data,error}=await db.rpc(fn,args);
+ if(error){note=tr(error.message);return null}
+ return data??true}
+const beat=()=>me&&call('set_driver_status',{p_available:online,p_lat:me[0],p_lng:me[1]});
+async function tick(){
+ if(!user||busy)return;busy=true;
+ try{
+  driver=(await db.from('drivers').select('*').eq('id',user.id).maybeSingle()).data;
+  if(driverMode&&driver?.approved&&(online||ride))await beat();
+  const {data,error}=await db.rpc('my_ride');
+  if(!error){
+   ride=data;
+   if(ride)lastId=ride.id;
+   else if(lastId){
+    const r=(await db.from('rides').select('status').eq('id',lastId).maybeSingle()).data;
+    note=r?.status==='completed'?'Yolculuk tamamlandı.':'Çağrı iptal edildi.';lastId=null}
+  }
+  draw();
+ }finally{busy=false}}
+function draw(){
+ $('rY').className=driverMode?'':'on';$('rS').className=driverMode?'on':'';
+ $('auth').hidden=!!user;$('app').hidden=!user;
+ mark('me',me,'#2a7de1');
+ if(!user){$('info').textContent=note||(driverMode?'Şoför girişi':'Yolcu girişi');return}
+ const mine=ride&&(driverMode?ride.driver_id:ride.passenger_id)===user.id?ride:null;
+ const s=mine?.status,m=$('main');
+ let text='';
+ $('reg').hidden=!driverMode||!!driver;
+ $('dest').hidden=driverMode||!mine;
+ $('cancel').hidden=!mine||(driverMode&&s==='arrived');
+ $('nav').hidden=!(driverMode&&mine&&(s!=='arrived'||mine.destination));
+ if(!$('nav').hidden)$('nav').href='https://www.google.com/maps/dir/?api=1&destination='+(s==='arrived'?encodeURIComponent(mine.destination+', İstanbul'):mine.lat+','+mine.lng);
+ if(driverMode){
+  mark('pick',mine?[mine.lat,mine.lng]:null,'#d6364a');mark('taxi',null);
+  m.hidden=!driver?.approved;
+  if(!driver)text='Şoför başvurusu yapın.';
+  else if(!driver.approved)text='Başvurunuz onay bekliyor.';
+  else if(!mine){text=online?'Müsaitsiniz. Ekranı açık tutun.':'Şu an çağrı almıyorsunuz.';m.textContent=online?'Molaya çık':'Müsaitim'}
+  else{text={waiting:'Yeni çağrı!',accepted:'Yolcuya gidin.',arrived:'Yolcunun yanındasınız.'}[s]+(mine.destination?' Adres: '+mine.destination:'');
+   m.textContent={waiting:'Kabul et',accepted:'Yolcuya ulaştım',arrived:'Yolculuğu tamamla'}[s];
+   if(s==='waiting'&&beeped!==mine.id){beeped=mine.id;beep()}}
+ }else{
+  mark('pick',mine?[mine.lat,mine.lng]:(pick||me),'#d6364a');
+  mark('taxi',mine&&mine.taxi_lat!=null?[mine.taxi_lat,mine.taxi_lng]:null,'#ffc21a');
+  m.hidden=!!mine;m.textContent='Taksi çağır';
+  text=!mine?'Alınacağınız yeri değiştirmek için haritaya dokunun.':
+   {waiting:'Onay bekleniyor: ',accepted:'Taksiniz geliyor: ',arrived:'Taksiniz geldi: '}[s]+mine.full_name+' ('+mine.plate+')';
+ }
+ $('info').textContent=note?note+' '+text:text}
+const run=f=>async()=>{note='';await f();await tick();draw()};
+async function offline(){if(online){online=false;await beat()}}
+const role=s=>run(async()=>{await offline();driverMode=s;lastId=null;try{localStorage.setItem('rol',s?'s':'y')}catch(e){}});
+$('rY').onclick=role(false);$('rS').onclick=role(true);
+$('login').onclick=run(async()=>{const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});if(error)note=tr(error.message)});
+$('signup').onclick=run(async()=>{const {data,error}=await db.auth.signUp({email:$('email').value.trim(),password:$('pass').value});note=error?tr(error.message):data.session?'':'E-posta onayı açık görünüyor.'});
+$('out').onclick=run(async()=>{await offline();await db.auth.signOut()});
+$('apply').onclick=run(async()=>{const full_name=$('name').value.trim(),plate=$('plate').value.trim().toUpperCase();
+ if(!full_name||!plate){note='Ad ve plaka gerekli.';return}
+ const {error}=await db.from('drivers').insert({full_name,plate});if(error)note=tr(error.message)});
+$('main').onclick=run(async()=>{
+ if(!driverMode){const p=pick||me;if(!p){note='Haritada yerinizi seçin.';return}await call('request_ride',{p_lat:p[0],p_lng:p[1]});return}
+ if(ride&&ride.driver_id===user.id){await call('update_ride',{p_ride:ride.id,p_status:{waiting:'accepted',accepted:'arrived',arrived:'completed'}[ride.status]});return}
+ if(!me){note='Konumunuz henüz alınamadı.';return}
+ online=!online;await beat()});
+$('cancel').onclick=run(async()=>{if(driverMode)online=false;await call('update_ride',{p_ride:ride.id,p_status:'cancelled'})});
+$('setto').onclick=run(async()=>{const t=$('to').value.trim();if(t&&await call('set_destination',{p_ride:ride.id,p_text:t}))note='Adres iletildi.'});
+db.auth.onAuthStateChange((e,session)=>{user=session?.user||null;if(!user){driver=ride=lastId=null;online=false}draw();setTimeout(tick,0)});
+setInterval(tick,4000);
+</script></body></html>
