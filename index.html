@@ -109,7 +109,7 @@ const role=s=>run(async()=>{await offline();driverMode=s;lastId=null;try{localSt
 $('rY').onclick=role(false);$('rS').onclick=role(true);
 $('login').onclick=run(async()=>{const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});if(error)note=tr(error.message)});
 $('signup').onclick=run(async()=>{const {data,error}=await db.auth.signUp({email:$('email').value.trim(),password:$('pass').value});note=error?tr(error.message):data.session?'':'E-posta onayı açık görünüyor.'});
-$('out').onclick=run(async()=>{await offline();await db.auth.signOut()});
+$('out').onclick=run(async()=>{if(!confirm('Çıkış yapılsın mı?'))return;await offline();await db.auth.signOut({scope:'local'})});
 $('apply').onclick=run(async()=>{const full_name=$('name').value.trim(),plate=$('plate').value.trim().toUpperCase();
  if(!full_name||!plate){note='Ad ve plaka gerekli.';return}
  const {error}=await db.from('drivers').insert({full_name,plate});if(error)note=tr(error.message)});
