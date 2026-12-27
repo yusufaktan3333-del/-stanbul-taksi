@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jesk Yönetici</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:500px;margin:auto;padding:16px;background:#fff;color:#132530}
+input,button{display:block;width:100%;box-sizing:border-box;font:inherit;padding:12px;margin-top:8px;border-radius:10px;border:1px solid #bcc7cc}
+button{background:#ffc21a;border:0;font-weight:700;color:#132530}
+article{border:1px solid #bcc7cc;border-radius:12px;padding:12px;margin-top:12px}
+[hidden]{display:none}
+</style></head><body>
+<h1>Jesk Yönetici</h1>
+<div id="auth"><input id="email" type="email" placeholder="E-posta"><input id="pass" type="password" placeholder="Şifre"><button id="login">Giriş yap</button></div>
+<p id="info"></p><div id="list"></div>
+<button id="reload">Listeyi yenile</button><button id="out">Çıkış yap</button>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://wgzcqpskhicbfeikvigy.supabase.co','sb_publishable_MYc6Ixj7LPLRYQ_R0vHbRA_5pOfdEMO');
+const $=i=>document.getElementById(i);
+async function load(){
+ const {data:{session}}=await db.auth.getSession();
+ $('auth').hidden=!!session;$('out').hidden=$('reload').hidden=!session;
+ $('list').textContent='';
+ if(!session){$('info').textContent='Yönetici hesabıyla giriş yapın.';return}
+ const {data,error}=await db.rpc('list_drivers');
+ $('info').textContent=error?error.message:data.length?'':'Şoför yok veya yönetici yetkiniz yok.';
+ (data||[]).forEach(d=>{
+  const card=document.createElement('article'),b=document.createElement('button');
+  card.textContent=d.full_name+' | '+d.plate+' | '+(d.approved?'Onaylı':'Onay bekliyor');
+  b.textContent=d.approved?'Onayı kaldır':'Onayla';
+  b.onclick=async()=>{
+   const {error}=await db.rpc('set_approval',{p_driver:d.id,p_ok:!d.approved});
+   if(error)$('info').textContent=error.message;else load()};
+  card.append(b);$('list').append(card)})}
+$('login').onclick=async()=>{
+ const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});
+ if(error)$('info').textContent='E-posta veya şifre hatalı.';else load()};
+$('out').onclick=async()=>{await db.auth.signOut();load()};
+$('reload').onclick=load;
+load();
+</script></body></html>
