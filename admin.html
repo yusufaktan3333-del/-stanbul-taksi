@@ -35,7 +35,7 @@ async function load(){
 $('login').onclick=async()=>{
  const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});
  if(error)$('info').textContent='E-posta veya şifre hatalı.';else load()};
-$('out').onclick=async()=>{await db.auth.signOut();load()};
+$('out').onclick=async()=>{await db.auth.signOut({scope:'local'});load()};
 $('reload').onclick=load;
 load();
 </script></body></html>
