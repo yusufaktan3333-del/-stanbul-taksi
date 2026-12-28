@@ -33,7 +33,7 @@ nav button{margin:0}nav button.on{background:#ffc21a}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-const db=supabase.createClient('https://wgzcqpskhicbfeikvigy.supabase.co','sb_publishable_MYc6Ixj7LPLRYQ_R0vHbRA_5pOfdEMO');
+let iz=[];const db=supabase.createClient('https://wgzcqpskhicbfeikvigy.supabase.co','sb_publishable_MYc6Ixj7LPLRYQ_R0vHbRA_5pOfdEMO',{global:{fetch:async(u,o)=>{const r=await fetch(u,o);if(String(u).includes('/auth/'))iz.push(String(u).split('/auth/v1/')[1]+' '+r.status+(r.ok?'':' '+(await r.clone().text()).slice(0,120)));return r}}});
 const $=i=>document.getElementById(i);
 const map=L.map('map').setView([41.0422,29.0083],12);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
