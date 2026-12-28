@@ -120,6 +120,6 @@ $('main').onclick=run(async()=>{
  online=!online;await beat()});
 $('cancel').onclick=run(async()=>{if(driverMode)online=false;await call('update_ride',{p_ride:ride.id,p_status:'cancelled'})});
 $('setto').onclick=run(async()=>{const t=$('to').value.trim();if(t&&await call('set_destination',{p_ride:ride.id,p_text:t}))note='Adres iletildi.'});
-db.auth.onAuthStateChange((e,session)=>{const u=session?.user||null;if(user&&u?.id!==user.id)note='Tanı: '+e+' | '+(iz.slice(-3).join(' ; ')||'istek yok');user=u;if(!user){driver=ride=lastId=null;online=false}draw();setTimeout(tick,0)});
+db.auth.onAuthStateChange((e,session)=>{const u=session?.user||null;const yeni=u?.id!==user?.id;if(user&&yeni)note='Tanı: '+e+' | '+(iz.slice(-3).join(' ; ')||'istek yok');user=u;if(!user){driver=ride=lastId=null;online=false}if(yeni){draw();setTimeout(tick,0)}});
 setInterval(tick,4000);
 </script></body></html>
